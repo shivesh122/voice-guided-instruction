@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Handwriting Voice Demo A-C Auto Steps</title>
+<style>
+body {
+  font-family: 'Comic Sans MS', cursive, sans-serif;
+  background: #fff7e6; 
+  margin: 20px; 
+  text-align:center; 
+  color:#333;
+}
+h1,h2{ margin-bottom:10px; }
+button{
+  margin:3px; padding:8px 16px; font-size:14px; border-radius:8px;
+  border:none; background:#ffcccb; cursor:pointer; box-shadow:1px 1px 5px rgba(0,0,0,0.2);
+  transition:0.2s;
+}
+button:hover{ background:#ff9999; }
+canvas{
+  display:block; margin:20px auto; border:4px solid #ff9999; border-radius:15px;
+  background:#fffde7; touch-action:none;
+}
+#letter-buttons{ max-width:600px; margin:auto; }
+</style>
+</head>
+<body>
+
+<h1>Handwriting Voice Demo</h1>
+
+<h2>Select a Letter</h2>
+<div id="letter-buttons">
+  <button onclick="selectLetter('A')">A</button>
+  <button onclick="selectLetter('B')">B</button>
+  <button onclick="selectLetter('C')">C</button>
+</div>
+
+<h2>Trace Here</h2>
+<canvas id="canvas" width="400" height="400"></canvas>
+<button onclick="clearCanvas()">Clear Canvas</button>
+
+<script>
+const backendUrl = "http://127.0.0.1:8000";
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+let drawing=false;
+
+// ------------- Canvas Drawing ----------------
+function startDraw(e){ 
+  drawing=true; 
+  ctx.beginPath(); 
+  setPos(e); 
+  ctx.moveTo(lastPos.x,lastPos.y); 
+}
+function endDraw(e){ 
+  drawing=false; 
+  ctx.beginPath(); 
+}
+function moveDraw(e){ 
+  if(!drawing) return;
+  setPos(e);
+  ctx.lineTo(lastPos.x,lastPos.y);
+  ctx.strokeStyle="#000"; 
+  ctx.lineWidth=6; 
+  ctx.lineCap="round"; 
+  ctx.lineJoin="round";
+  ctx.stroke();
+}
+let lastPos={x:0,y:0};
+function setPos(e){
+  if(e.touches){ 
+    lastPos.x=e.touches[0].clientX-canvas.offsetLeft; 
+    lastPos.y=e.touches[0].clientY-canvas.offsetTop; 
+  } else { 
+    lastPos.x=e.offsetX; 
+    lastPos.y=e.offsetY; 
+  }
+}
+canvas.addEventListener("mousedown",startDraw);
+canvas.addEventListener("mouseup",endDraw);
+canvas.addEventListener("mousemove",moveDraw);
+canvas.addEventListener("touchstart",startDraw);
+canvas.addEventListener("touchend",endDraw);
+canvas.addEventListener("touchmove",moveDraw);
+
+// ------------- Clear ----------------
+function clearCanvas(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+}
+
+// ------------- Multi-step Instructions ----------------
+const letterSteps = {
+  'A': ["Start at the top and draw a line going down to the left",
+        "Now draw a line from the top going down to the right",
+        "Finally, draw a line across the middle to connect both sides"],
+  'B': ["Start at the top and draw a vertical line down",
+        "Draw a small curve from the top to the middle",
+        "Draw a curve from the middle to the bottom"],
+  'C': ["Start at the top and draw a curve to the left",
+        "Continue the curve downwards",
+        "Finish the curve at the bottom"]
+};
+
+// ------------- Select Letter & Auto-play Steps ----------------
+function selectLetter(letter){
+  clearCanvas();
+  playAllSteps(letter);
+}
+
+async function playAllSteps(letter){
+  for(let i=0;i<letterSteps[letter].length;i++){
+    await playStep(letter,i+1);
+  }
+}
+
+function playStep(letter, step){
+  return new Promise(async(resolve,reject)=>{
+    const payload = {
+      letter: letter,
+      step: step,
+      age_group: "5-6",
+      voice_profile: "female_teacher"
+    };
+    try{
+      const res = await fetch(`${backendUrl}/api/v1/voice/instruction`, {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(payload)
+      });
+      const data = await res.json();
+      const audio = new Audio(`${backendUrl}${data.audio_url.replace(backendUrl,'')}`);
+      audio.onended = resolve;
+      audio.play();
+    }catch(e){ 
+      console.warn("Instruction audio error:", e);
+      resolve();
+    }
+  });
+}
+</script>
+</body>
+</html>
